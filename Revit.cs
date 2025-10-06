@@ -1,4 +1,5 @@
 using Autodesk.Revit.DB;
+using Duende.IdentityModel.Client;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,6 +16,13 @@ namespace ConduitHandler
         public int DrofusOccId { get; set; }      // New property
         public int ElementCount => ConnectedElementIds.Count;
         public int DrofusItemId { get; set; } // Changed from string to int
+        public bool IsChecked { get; set; } // New property
+        public string StatusCode { get; set; } // New property
+        public string AreaCode { get; set; } // New property
+        public string EnterpriseId { get; set; } // New property
+
+        public string LocationStart { get; set; } // Optional: Start position of the run
+        public string LocationEnd { get; set; }   // Optional: End position of the run
 
         public ConduitRun()
         {
@@ -25,6 +33,12 @@ namespace ConduitHandler
             DrofusTag = "No tag";       // Initialize with default value
             DrofusOccId = 0;      // Initialize with default value
             DrofusItemId = 0; // Use -1 or 0 to indicate "not set"
+            IsChecked = false; // Initialize as unchecked
+            StatusCode = "Not set"; // Initialize with default value
+            AreaCode = "Not set"; // Initialize with default value
+            EnterpriseId = "Not set"; // Initialize with default value
+            LocationStart = "Unknown";
+            LocationEnd = "Unknown";
         }
 
         public void AddElement(Element element)
@@ -110,7 +124,26 @@ namespace ConduitHandler
                         UnitUtils.ConvertFromInternalUnits(diamParam.AsDouble(), UnitTypeId.Millimeters).ToString("0.##") :
                         "0.0";
 
-                    int occId = conduit.LookupParameter(AssistantArgs.UserArgsDrofusId)?.AsInteger() ?? 0;
+                    var param = conduit.LookupParameter(AssistantArgs.UserArgsDrofusId);
+                    int occId = 0;
+
+                    if (param != null)
+                    {
+                        if (param.StorageType == StorageType.Integer)
+                        {
+                            occId = param.AsInteger();
+                        }
+                        else if (param.StorageType == StorageType.String)
+                        {
+                            var strVal = param.AsString();
+                            if (!string.IsNullOrWhiteSpace(strVal))
+                            {
+                                int.TryParse(strVal, out occId);
+                            }
+                        }
+                        // Optionally handle other storage types if needed
+                    }
+
                     string tag = conduit.LookupParameter(AssistantArgs.UserArgsDrofusTag)?.AsString() ?? "";
 
                     conduitList.Add(new RevitConduits(dimension, occId, tag));
@@ -161,7 +194,57 @@ namespace ConduitHandler
                             // Add dRofus properties
                             conduitRun.DrofusTag = firstConduit.LookupParameter(AssistantArgs.UserArgsDrofusTag)?.AsString() ?? "No tag";
                             conduitRun.DrofusOccId = firstConduit.LookupParameter(AssistantArgs.UserArgsDrofusId)?.AsInteger() ?? 0;
+
+                            // Extract new properties
+                            conduitRun.StatusCode = firstConduit.LookupParameter(AssistantArgs.UserArgsStatusCode)?.AsString() ?? "Not set";
+                            conduitRun.AreaCode = firstConduit.LookupParameter(AssistantArgs.UserArgsAreaCode)?.AsString() ?? "Not set";
+                            conduitRun.EnterpriseId = firstConduit.LookupParameter(AssistantArgs.UserArgsEnterpriseId)?.AsString() ?? "Not set";
                         }
+
+                        // Get majority value for each property from all elements in the run
+                        var statusCodes = conduitRun.ConnectedElementIds
+                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsStatusCode)?.AsString() ?? "Not set");
+                        conduitRun.StatusCode = statusCodes
+                            .GroupBy(x => x)
+                            .OrderByDescending(g => g.Count())
+                            .First().Key;
+
+                        var areaCodes = conduitRun.ConnectedElementIds
+                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsAreaCode)?.AsString() ?? "Not set");
+                        conduitRun.AreaCode = areaCodes
+                            .GroupBy(x => x)
+                            .OrderByDescending(g => g.Count())
+                            .First().Key;
+
+                        var enterpriseIds = conduitRun.ConnectedElementIds
+                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsEnterpriseId)?.AsString() ?? "Not set");
+                        conduitRun.EnterpriseId = enterpriseIds
+                            .GroupBy(x => x)
+                            .OrderByDescending(g => g.Count())
+                            .First().Key;
+
+                        // Get majority value for LocationStart from all elements in the run
+                        var locationStarts = conduitRun.ConnectedElementIds
+                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsStartLocation)?.AsString() ?? "Unknown");
+                        conduitRun.LocationStart = locationStarts
+                            .GroupBy(x => x)
+                            .OrderByDescending(g => g.Count())
+                            .First().Key;
+
+                        // Get majority value for LocationEnd from all elements in the run
+                        var locationEnds = conduitRun.ConnectedElementIds
+                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsEndLocation)?.AsString() ?? "Unknown");
+                        conduitRun.LocationEnd = locationEnds
+                            .GroupBy(x => x)
+                            .OrderByDescending(g => g.Count())
+                            .First().Key;
+
+                        // Set IsChecked based on the checkbox parameter
+                        conduitRun.IsChecked = conduitRun.ConnectedElementIds
+                            .Select(id => doc.GetElement(id))
+                            .Any(element =>
+                                element.LookupParameter(AssistantArgs.UserArgsCheckbox)?.AsInteger() == 1);
+
                         conduitRuns.Add(conduitRun);
                     }
                 }
@@ -257,7 +340,12 @@ namespace ConduitHandler
                         // Now safe to access conduit parameters
                         var drofusOccIdElem = element.LookupParameter(drofusOccIdParam);
                         if (drofusOccIdElem != null)
-                            drofusOccIdElem.Set(run.DrofusOccId);
+                        {
+                            if (drofusOccIdElem.StorageType == StorageType.Integer)
+                                drofusOccIdElem.Set(run.DrofusOccId);
+                            else if (drofusOccIdElem.StorageType == StorageType.String)
+                                drofusOccIdElem.Set(run.DrofusOccId.ToString());
+                        }
 
                         // Write DrofusTag (as string)
                         var drofusTagElem = element.LookupParameter(drofusTagParam);
@@ -284,7 +372,13 @@ namespace ConduitHandler
             {
                 AssistantArgs.UserArgsDrofusTag,
                 AssistantArgs.UserArgsDrofusId,
-                AssistantArgs.UserArgsRevitParamGuid
+                AssistantArgs.UserArgsRevitParamGuid,
+                AssistantArgs.UserArgsCheckbox,
+                AssistantArgs.UserArgsAreaCode,
+                AssistantArgs.UserArgsStatusCode,
+                AssistantArgs.UserArgsEnterpriseId,
+                AssistantArgs.UserArgsStartLocation,
+                AssistantArgs.UserArgsEndLocation
             };
 
             BindingMap bindingMap = document.ParameterBindings;

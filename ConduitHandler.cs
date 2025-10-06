@@ -42,12 +42,15 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
 
         int existingCount = 0;
         int createdCount = 0;
+        int updatedCount = 0;
 
         // Build a HashSet of all dRofus occurrence IDs for fast lookup
         var existingDrofusIds = new HashSet<int>(listOfOccurrences.Select(o => o.Id ?? 0));
 
         // Filter out runs that already have a dRofus occurrence ID in Revit
         var filteredConduitRuns = new List<ConduitRun>();
+        var existingConduitRuns = new List<ConduitRun>(); // Add this before your loop
+
         foreach (var run in conduitRuns)
         {
             bool hasExistingId = false;
@@ -60,17 +63,35 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
                     throw new InvalidOperationException(
                         $"Parameter '{AssistantArgs.UserArgsDrofusId}' not found on element {element.Id}.");
                 }
-                int occId = param.AsInteger();
+
+                int occId = 0;
+                if (param.StorageType == StorageType.Integer)
+                {
+                    occId = param.AsInteger();
+                }
+                else if (param.StorageType == StorageType.String)
+                {
+                    var strVal = param.AsString();
+                    if (!string.IsNullOrWhiteSpace(strVal))
+                    {
+                        int.TryParse(strVal, out occId);
+                    }
+                }
+
                 if (occId != 0 && existingDrofusIds.Contains(occId))
                 {
+                    run.DrofusOccId = occId; // <-- Add this line!
                     hasExistingId = true;
                     existingCount++;
+                    existingConduitRuns.Add(run);
                     break;
                 }
             }
             if (!hasExistingId)
                 filteredConduitRuns.Add(run);
         }
+
+        filteredConduitRuns = filteredConduitRuns.Where(run => run.IsChecked).ToList();
 
         // Use filteredConduitRuns instead of conduitRuns in the rest of your logic
         RevitConduits.AssignDrofusItemIds(filteredConduitRuns, args.UserArgsConduitSizes);
@@ -94,24 +115,65 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
                 };
                 occ.Set(args.UserArgsDrofusLengthParam, run.TotalLengthMeters);
                 occ.Set(args.UserArgsDrofusModelName, document.ProjectInformation.LookupParameter("model_name_drofus")?.AsString() ?? "No model name parameter found");
+                occ.Set(args.UserArgsDrofusAreaCode, run.AreaCode);
+                occ.Set(args.UserArgsDrofusStartLocation, run.LocationStart);
+                occ.Set(args.UserArgsDrofusEndLocation, run.LocationEnd);
+                occ.Set(args.UserArgsDrofusEntCode, run.EnterpriseId);
+                if (run.StatusCode != "Not set")
+                {
+                    occ.Set(args.UserArgsDrofusStatusCode, run.StatusCode);
+                }
+                else
+                {
+                    continue;
+                }
+
                 var createdOccurrence = client.CreateOccurrence(occ);
+                createdCount++;
+
                 var createdOccurrenceRead = client.GetOccurrence(createdOccurrence.Id ?? 0, queryOccurrence);
                 run.DrofusOccId = createdOccurrenceRead.Id ?? 0;
                 run.DrofusTag = createdOccurrenceRead.ClassificationNumber ?? "";
-                createdCount++;
             }
         }
 
         RevitConduits.WriteRunMetadataToRevit(document, filteredConduitRuns, AssistantArgs.UserArgsDrofusId, AssistantArgs.UserArgsDrofusTag);
 
+        foreach (var run in existingConduitRuns)
+        {
+            if (existingDrofusIds.Contains(run.DrofusOccId))
+            {
+                var queryExistingOccurrence = Query.List().Select("classification_number");
+                var existingOccurrenceRead = client.GetOccurrence(run.DrofusOccId, queryExistingOccurrence);
+                if (existingOccurrenceRead != null)
+                {
+                    existingOccurrenceRead.Set(args.UserArgsDrofusLengthParam, run.TotalLengthMeters);
+                    existingOccurrenceRead.Set(args.UserArgsDrofusModelName, document.ProjectInformation.LookupParameter("model_name_drofus")?.AsString() ?? "No model name parameter found");
+                    existingOccurrenceRead.Set(args.UserArgsDrofusAreaCode, run.AreaCode);
+                    existingOccurrenceRead.Set(args.UserArgsDrofusStartLocation, run.LocationStart);
+                    existingOccurrenceRead.Set(args.UserArgsDrofusEndLocation, run.LocationEnd);
+                    existingOccurrenceRead.Set(args.UserArgsDrofusEntCode, run.EnterpriseId);
+                    if (run.StatusCode != "Not set")
+                    {
+                        existingOccurrenceRead.Set(args.UserArgsDrofusStatusCode, run.StatusCode);
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                    client.UpdateOccurrence(existingOccurrenceRead);
+                    updatedCount++;
+                }
+            }
+        }
 
         if (conduitRunsWithNoId.Count == 0)
         {
-            return Result.Text.Succeeded($"Success! Skipped runs with existing dRofus IDs: {existingCount}\nnumber of new conduit runs created in dRofus: {createdCount}");
+            return Result.Text.Succeeded($"Success! Updated runs: {updatedCount}\nNew runs created in dRofus: {createdCount}");
         }
         else
         {
-            return Result.Text.PartiallySucceeded($"Partial success! Number of conduit runs that were not matched: {conduitRunsWithNoId.Count}\nnumber of runs skipped with existing dRofus IDs: {existingCount}\nnumber of new conduit runs created in dRofus: {createdCount}");
+            return Result.Text.PartiallySucceeded($"Partial success! Number of conduit runs that were not matched: {conduitRunsWithNoId.Count}\nNumber of runs skipped with existing dRofus IDs: {existingCount}\nNumber of new conduit runs created in dRofus: {createdCount}");
         }
     }
 }
