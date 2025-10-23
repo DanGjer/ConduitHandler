@@ -3,7 +3,7 @@
   <PropertyGroup>
     <ExtensionId>ConduitHandler</ExtensionId>
     <Authors>DBGJ</Authors>
-    <Version>0.0.3</Version>
+    <Version>0.0.4</Version>
     <Title>ConduitHandler</Title>
     <Description>Tool for managing conduit runs in Revit with dRofus</Description>
     <PackageTags>Revit;Assistant;Extension</PackageTags>
@@ -30,6 +30,7 @@
   <ItemGroup>
     
     <PackageReference Include="dRofusClient.Revit.$(MainRevitVersion)" Version="*" />
+    <PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
   </ItemGroup>
 
 

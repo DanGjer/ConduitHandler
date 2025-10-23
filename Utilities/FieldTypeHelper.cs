@@ -1,5 +1,3 @@
-using System;
-
 namespace ConduitHandler.Utilities
 {
     public static class FieldTypeHelper
