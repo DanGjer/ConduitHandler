@@ -9,23 +9,10 @@
         {
           "TaskTypeId": "21160144-4eb3-43dd-8200-1ce7ae58e221",
           "Input": {
-            "UserArgsCheckbox": "PGF_RIE_Import",
-            "UserArgsDrofusTag": "FOB_Merkestreng",
-            "UserArgsDrofusId": "drofus_occurrence_id",
-            "UserArgsRevitParamGuid": "MC Object Variable 4",
-            "UserArgsAreaCode": "FOB_Omraade",
-            "UserArgsEnterpriseId": "FOB_Entreprise",
-            "UserArgsStatusCode": "FOB_Status",
-            "UserArgsStartLocation": "ConduitStart",
-            "UserArgsEndLocation": "ConduitEnd",
-            "UserArgsDrofusModelName": "occurrence_data_23_10_03_01",
-            "UserArgsDrofusLengthParam": "occurrence_data_23_10_01_01",
-            "UserArgsDrofusStatusCode": "occurrence_classification_101_classification_entry_id_code",
-            "UserArgsDrofusEntCode": "occurrence_data_23_10_05_01",
-            "UserArgsDrofusAreaCode": "occurrence_data_23_10_04_01",
-            "UserArgsDrofusStartLocation": "occurrence_data_23_10_08_01",
-            "UserArgsDrofusEndLocation": "occurrence_data_23_10_07_01",
-            "UserArgsConduitSizes": "{\"16\":\"16299\",\"17\":\"16302\",\"20\":\"16301\",\"25\":\"16303\",\"32\":\"16304\",\"35\":\"16298\",\"50\":\"16296\",\"70\":\"16305\",\"100\":\"16297\",\"110\":\"16300\",\"160\":\"16306\"}"
+            "UserArgsDryRun": "False",
+            "UserArgsConduitSizes": "{\"50\":\"16296\",\"100\":\"16297\",\"35\":\"16298\",\"16\":\"16299\",\"110\":\"16300\",\"20\":\"16301\",\"17\":\"16302\",\"25\":\"16303\",\"32\":\"16304\",\"70\":\"16305\",\"160\":\"16306\"}",
+            "UserArgsRevitParameters": "{\"RevitCheckbox\":\"PGF_RIE_Tilkoblet dRofus\",\"RevitTag\":\"FOB_Merkestreng\",\"RevitDrofusId\":\"drofus_occurrence_id\",\"RevitRunGuid\":\"MC Object Variable 4\",\"RevitAdditionalProp1\":\"FOB_Omraade\",\"RevitAdditionalProp2\":\"FOB_Leveransepakke\",\"RevitAdditionalProp3\":\"PGF_RIE_Fra\",\"RevitAdditionalProp4\":\"PGF_RIE_Til\",\"RevitAdditionalStatusProp1\":\"FOB_Status\"}",
+            "UserArgsDrofusParameters": "{\"DrofusModelName\":\"occurrence_data_23_10_03_01\",\"DrofusLengthDouble\":\"occurrence_data_23_10_01_01\",\"DrofusAdditionalProp1\":\"occurrence_data_23_10_04_01\",\"DrofusAdditionalProp2\":\"occurrence_data_23_10_06_01\",\"DrofusAdditionalProp3\":\"occurrence_data_23_10_08_01\",\"DrofusAdditionalProp4\":\"occurrence_data_23_10_07_01\",\"DrofusAdditionalStatusProp1\":\"occurrence_classification_101_classification_entry_id_code\"}"
           },
           "Output": null,
           "BrowserMode": 2,
@@ -35,7 +22,7 @@
           "Develop": {
             "ProjectPath": "C:\\C#\\ConduitHandler\\ConduitHandler.csproj"
           },
-          "Id": "27c60269-dc6a-45a5-8c5c-7857d9c477de",
+          "Id": "6136e955-345e-4a5d-8244-e55da26dc44f",
           "Disabled": false,
           "GeneratedName": "ConduitHandler",
           "UserDefinedName": null,

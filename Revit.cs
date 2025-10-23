@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Duende.IdentityModel.Client;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace ConduitHandler
@@ -17,12 +18,13 @@ namespace ConduitHandler
         public int ElementCount => ConnectedElementIds.Count;
         public int DrofusItemId { get; set; } // Changed from string to int
         public bool IsChecked { get; set; } // New property
-        public string StatusCode { get; set; } // New property
-        public string AreaCode { get; set; } // New property
-        public string EnterpriseId { get; set; } // New property
 
-        public string LocationStart { get; set; } // Optional: Start position of the run
-        public string LocationEnd { get; set; }   // Optional: End position of the run
+        // Additional properties for flexible user-defined parameters
+        public string AdditionalProp1 { get; set; } = "";
+        public string AdditionalProp2 { get; set; } = "";
+        public string AdditionalProp3 { get; set; } = "";
+        public string AdditionalProp4 { get; set; } = "";
+        public string AdditionalStatusProp1 { get; set; } = "";
 
         public ConduitRun()
         {
@@ -34,11 +36,6 @@ namespace ConduitHandler
             DrofusOccId = 0;      // Initialize with default value
             DrofusItemId = 0; // Use -1 or 0 to indicate "not set"
             IsChecked = false; // Initialize as unchecked
-            StatusCode = "Not set"; // Initialize with default value
-            AreaCode = "Not set"; // Initialize with default value
-            EnterpriseId = "Not set"; // Initialize with default value
-            LocationStart = "Unknown";
-            LocationEnd = "Unknown";
         }
 
         public void AddElement(Element element)
@@ -94,7 +91,7 @@ namespace ConduitHandler
 
     public class RevitConduits
     {
-        private static readonly string RUN_ID_PARAM = AssistantArgs.UserArgsRevitParamGuid;
+        private static readonly string RUN_ID_PARAM = AssistantArgs.UserArgsRevitParameters["RevitRunGuid"];
 
         //Properties:
         public string ConduitDimension { get; set; }
@@ -124,7 +121,7 @@ namespace ConduitHandler
                         UnitUtils.ConvertFromInternalUnits(diamParam.AsDouble(), UnitTypeId.Millimeters).ToString("0.##") :
                         "0.0";
 
-                    var param = conduit.LookupParameter(AssistantArgs.UserArgsDrofusId);
+                    var param = conduit.LookupParameter(AssistantArgs.UserArgsRevitParameters["RevitDrofusId"]);
                     int occId = 0;
 
                     if (param != null)
@@ -144,7 +141,7 @@ namespace ConduitHandler
                         // Optionally handle other storage types if needed
                     }
 
-                    string tag = conduit.LookupParameter(AssistantArgs.UserArgsDrofusTag)?.AsString() ?? "";
+                    string tag = conduit.LookupParameter(AssistantArgs.UserArgsRevitParameters["RevitTag"])?.AsString() ?? "";
 
                     conduitList.Add(new RevitConduits(dimension, occId, tag));
                 }
@@ -153,22 +150,71 @@ namespace ConduitHandler
             return conduitList;
         }
 
-        public static List<ConduitRun> GetConduitRuns(Document doc)
+        private static string GetMajorityParameterValue(List<ElementId> elementIds, Document doc, string parameterKey)
+        {
+            // Check if the parameter is configured
+            if (!AssistantArgs.UserArgsRevitParameters.ContainsKey(parameterKey) || 
+                string.IsNullOrEmpty(AssistantArgs.UserArgsRevitParameters[parameterKey]))
+            {
+                return "";
+            }
+
+            var parameterName = AssistantArgs.UserArgsRevitParameters[parameterKey];
+            var parameterValues = new List<string>();
+
+            foreach (var elementId in elementIds)
+            {
+                var element = doc.GetElement(elementId);
+                var param = element?.LookupParameter(parameterName);
+                if (param != null)
+                {
+                    string paramValue = "";
+                    switch (param.StorageType)
+                    {
+                        case StorageType.String:
+                            paramValue = param.AsString() ?? "";
+                            break;
+                        case StorageType.Integer:
+                            paramValue = param.AsInteger().ToString();
+                            break;
+                        case StorageType.Double:
+                            paramValue = param.AsDouble().ToString(CultureInfo.InvariantCulture);
+                            break;
+                        case StorageType.ElementId:
+                            paramValue = param.AsElementId().ToString();
+                            break;
+                    }
+
+                    if (!string.IsNullOrEmpty(paramValue))
+                    {
+                        parameterValues.Add(paramValue);
+                    }
+                }
+            }
+
+            // Return majority value or empty string
+            return parameterValues.Any() ? 
+                parameterValues.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key : 
+                "";
+        }
+
+        public static List<ConduitRun> GetConduitRuns(Document document, CancellationToken cancellationToken)
         {
             var conduitRuns = new List<ConduitRun>();
             var processedElements = new HashSet<ElementId>();
 
-            using (Transaction trans = new Transaction(doc, "Write Conduit Run GUIDs"))
+            using (Transaction trans = new Transaction(document, "Write Conduit Run GUIDs"))
             {
                 trans.Start();
 
-                var allConduits = new FilteredElementCollector(doc)
+                var allConduits = new FilteredElementCollector(document)
                     .OfCategory(BuiltInCategory.OST_Conduit)
                     .WhereElementIsNotElementType()
                     .ToElements();
 
                 foreach (Element elem in allConduits)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (processedElements.Contains(elem.Id)) continue;
 
                     var conduitRun = new ConduitRun();
@@ -179,7 +225,7 @@ namespace ConduitHandler
                         // Write the GUID to each element in the run
                         foreach (ElementId id in conduitRun.ConnectedElementIds)
                         {
-                            Element element = doc.GetElement(id);
+                            Element element = document.GetElement(id);
                             element.LookupParameter(RUN_ID_PARAM)?.Set(conduitRun.RunId);
                         }
 
@@ -191,59 +237,38 @@ namespace ConduitHandler
                                 UnitUtils.ConvertFromInternalUnits(diamParam.AsDouble(), UnitTypeId.Millimeters).ToString("0.##") :
                                 "0.0";
 
-                            // Add dRofus properties
-                            conduitRun.DrofusTag = firstConduit.LookupParameter(AssistantArgs.UserArgsDrofusTag)?.AsString() ?? "No tag";
-                            conduitRun.DrofusOccId = firstConduit.LookupParameter(AssistantArgs.UserArgsDrofusId)?.AsInteger() ?? 0;
+                            // Add dRofus properties using majority values from all elements in the run
+                            var tagValues = conduitRun.ConnectedElementIds
+                                .Select(id => document.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsRevitParameters["RevitTag"])?.AsString())
+                                .Where(val => !string.IsNullOrEmpty(val))
+                                .Cast<string>()
+                                .ToList();
+                            conduitRun.DrofusTag = tagValues.Any() ? 
+                                tagValues.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key : 
+                                "No tag";
 
-                            // Extract new properties
-                            conduitRun.StatusCode = firstConduit.LookupParameter(AssistantArgs.UserArgsStatusCode)?.AsString() ?? "Not set";
-                            conduitRun.AreaCode = firstConduit.LookupParameter(AssistantArgs.UserArgsAreaCode)?.AsString() ?? "Not set";
-                            conduitRun.EnterpriseId = firstConduit.LookupParameter(AssistantArgs.UserArgsEnterpriseId)?.AsString() ?? "Not set";
+                            var idValues = conduitRun.ConnectedElementIds
+                                .Select(id => document.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsRevitParameters["RevitDrofusId"])?.AsInteger())
+                                .Where(val => val.HasValue && val.Value != 0)
+                                .Select(val => val!.Value)
+                                .ToList();
+                            conduitRun.DrofusOccId = idValues.Any() ? 
+                                idValues.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key : 
+                                0;
+
+                            // Extract additional properties using majority values
+                            conduitRun.AdditionalProp1 = GetMajorityParameterValue(conduitRun.ConnectedElementIds, document, "RevitAdditionalProp1");
+                            conduitRun.AdditionalProp2 = GetMajorityParameterValue(conduitRun.ConnectedElementIds, document, "RevitAdditionalProp2");
+                            conduitRun.AdditionalProp3 = GetMajorityParameterValue(conduitRun.ConnectedElementIds, document, "RevitAdditionalProp3");
+                            conduitRun.AdditionalProp4 = GetMajorityParameterValue(conduitRun.ConnectedElementIds, document, "RevitAdditionalProp4");
+                            conduitRun.AdditionalStatusProp1 = GetMajorityParameterValue(conduitRun.ConnectedElementIds, document, "RevitAdditionalStatusProp1");
                         }
-
-                        // Get majority value for each property from all elements in the run
-                        var statusCodes = conduitRun.ConnectedElementIds
-                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsStatusCode)?.AsString() ?? "Not set");
-                        conduitRun.StatusCode = statusCodes
-                            .GroupBy(x => x)
-                            .OrderByDescending(g => g.Count())
-                            .First().Key;
-
-                        var areaCodes = conduitRun.ConnectedElementIds
-                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsAreaCode)?.AsString() ?? "Not set");
-                        conduitRun.AreaCode = areaCodes
-                            .GroupBy(x => x)
-                            .OrderByDescending(g => g.Count())
-                            .First().Key;
-
-                        var enterpriseIds = conduitRun.ConnectedElementIds
-                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsEnterpriseId)?.AsString() ?? "Not set");
-                        conduitRun.EnterpriseId = enterpriseIds
-                            .GroupBy(x => x)
-                            .OrderByDescending(g => g.Count())
-                            .First().Key;
-
-                        // Get majority value for LocationStart from all elements in the run
-                        var locationStarts = conduitRun.ConnectedElementIds
-                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsStartLocation)?.AsString() ?? "Unknown");
-                        conduitRun.LocationStart = locationStarts
-                            .GroupBy(x => x)
-                            .OrderByDescending(g => g.Count())
-                            .First().Key;
-
-                        // Get majority value for LocationEnd from all elements in the run
-                        var locationEnds = conduitRun.ConnectedElementIds
-                            .Select(id => doc.GetElement(id)?.LookupParameter(AssistantArgs.UserArgsEndLocation)?.AsString() ?? "Unknown");
-                        conduitRun.LocationEnd = locationEnds
-                            .GroupBy(x => x)
-                            .OrderByDescending(g => g.Count())
-                            .First().Key;
 
                         // Set IsChecked based on the checkbox parameter
                         conduitRun.IsChecked = conduitRun.ConnectedElementIds
-                            .Select(id => doc.GetElement(id))
+                            .Select(id => document.GetElement(id))
                             .Any(element =>
-                                element.LookupParameter(AssistantArgs.UserArgsCheckbox)?.AsInteger() == 1);
+                                element.LookupParameter(AssistantArgs.UserArgsRevitParameters["RevitCheckbox"])?.AsInteger() == 1);
 
                         conduitRuns.Add(conduitRun);
                     }
@@ -367,19 +392,23 @@ namespace ConduitHandler
                 BuiltInCategory.OST_ConduitFitting
             };
 
-            // Parameters to check
+            // Parameters to check - only system-required parameters that are configured
             var paramNames = new[]
             {
-                AssistantArgs.UserArgsDrofusTag,
-                AssistantArgs.UserArgsDrofusId,
-                AssistantArgs.UserArgsRevitParamGuid,
-                AssistantArgs.UserArgsCheckbox,
-                AssistantArgs.UserArgsAreaCode,
-                AssistantArgs.UserArgsStatusCode,
-                AssistantArgs.UserArgsEnterpriseId,
-                AssistantArgs.UserArgsStartLocation,
-                AssistantArgs.UserArgsEndLocation
-            };
+                AssistantArgs.UserArgsRevitParameters["RevitTag"],
+                AssistantArgs.UserArgsRevitParameters["RevitDrofusId"],
+                AssistantArgs.UserArgsRevitParameters["RevitRunGuid"],
+                AssistantArgs.UserArgsRevitParameters["RevitCheckbox"],
+                AssistantArgs.UserArgsRevitParameters["RevitAdditionalProp1"],
+                AssistantArgs.UserArgsRevitParameters["RevitAdditionalProp2"],
+                AssistantArgs.UserArgsRevitParameters["RevitAdditionalProp3"],
+                AssistantArgs.UserArgsRevitParameters["RevitAdditionalProp4"],
+                AssistantArgs.UserArgsRevitParameters["RevitAdditionalStatusProp1"]
+            }.Where(param => !string.IsNullOrEmpty(param)).ToArray();
+
+            // If no parameters are configured, return true to allow the operation
+            if (!paramNames.Any())
+                return true;
 
             BindingMap bindingMap = document.ParameterBindings;
             DefinitionBindingMapIterator it = bindingMap.ForwardIterator();
@@ -427,5 +456,6 @@ namespace ConduitHandler
 
             return true;
         }
+
     }
 }
