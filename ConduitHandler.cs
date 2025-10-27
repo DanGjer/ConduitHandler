@@ -19,9 +19,6 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
             // Initialize services
             var client = DrofusService.CreateClient(document);
 
-            // TEMP DEBUG: Inspect client properties
-            var clientDebugInfo = client.ToString(); // Set breakpoint here
-
             var test = client.GetDatabaseAndProjectId().ToString();
 
 
@@ -33,7 +30,7 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
             var existingDrofusIds = drofusService.GetExistingDrofusIds(cancellationToken);
 
             // Process conduit runs
-            var (newRuns, existingRuns, existingCount) = processor.ProcessAndFilterConduitRuns(document, conduitRuns, existingDrofusIds);
+            var (newRuns, existingRuns, existingCount, totalRunsFound, skippedUnchecked) = processor.ProcessAndFilterConduitRuns(document, conduitRuns, existingDrofusIds);
 
             // Assign dRofus item IDs
             RevitConduits.AssignDrofusItemIds(newRuns, args.UserArgsConduitSizes);
@@ -51,7 +48,7 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
             }
 
             // Generate result message
-            var resultMessage = processor.GenerateResultMessage(existingCount, createdCount, updatedCount, conduitRunsWithNoId.Count, args.UserArgsDryRun);
+            var resultMessage = processor.GenerateResultMessage(existingCount, createdCount, updatedCount, conduitRunsWithNoId.Count, args.UserArgsDryRun, totalRunsFound, skippedUnchecked);
 
             return conduitRunsWithNoId.Count == 0
                 ? Result.Text.Succeeded(resultMessage)
