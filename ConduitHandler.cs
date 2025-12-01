@@ -45,6 +45,9 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
                 RevitConduits.WriteRunMetadataToRevit(document, newRuns,
                     AssistantArgs.UserArgsRevitParameters["RevitDrofusId"],
                     AssistantArgs.UserArgsRevitParameters["RevitTag"]);
+                
+                RevitConduits.WriteRunTagsToRevit(document, existingRuns,
+                    AssistantArgs.UserArgsRevitParameters["RevitTag"]);
             }
 
             // Generate result message

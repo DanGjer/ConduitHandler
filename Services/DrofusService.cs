@@ -82,6 +82,8 @@ namespace ConduitHandler.Services
                         if (!isDryRun)
                         {
                             _client.UpdateOccurrence(existingOccurrenceRead);
+                            // Update the tag from dRofus
+                            run.DrofusTag = existingOccurrenceRead.ClassificationNumber ?? run.DrofusTag;
                         }
                         
                         updatedCount++;

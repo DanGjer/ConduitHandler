@@ -378,6 +378,30 @@ namespace ConduitHandler
             }
         }
 
+        public static void WriteRunTagsToRevit(Document doc, List<ConduitRun> conduitRuns, string drofusTagParam)
+        {
+            using (Transaction trans = new Transaction(doc, "Write Conduit Run Tags"))
+            {
+                trans.Start();
+
+                foreach (var run in conduitRuns)
+                {
+                    foreach (var elemId in run.ConnectedElementIds)
+                    {
+                        var element = doc.GetElement(elemId);
+                        if (!(element is Conduit)) continue; // Skip non-conduits
+
+                        // Write DrofusTag (as string)
+                        var drofusTagElem = element.LookupParameter(drofusTagParam);
+                        if (drofusTagElem != null && run.DrofusTag != null)
+                            drofusTagElem.Set(run.DrofusTag);
+                    }
+                }
+
+                trans.Commit();
+            }
+        }
+
         public static bool ParameterChecker(Document document)
         {
             // Categories to check
