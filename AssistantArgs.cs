@@ -34,4 +34,36 @@ public class AssistantArgs
         { "DrofusAdditionalProp4", "" },
         { "DrofusAdditionalStatusProp1", "" },
     };
+
+    public static (bool isValid, string errorMessage) ValidateRequiredParameters()
+    {
+        var missingParams = new List<string>();
+
+        // Check required Revit parameters
+        var requiredRevitParams = new[] { "RevitCheckbox", "RevitTag", "RevitDrofusId", "RevitRunGuid" };
+        foreach (var param in requiredRevitParams)
+        {
+            if (!UserArgsRevitParameters.ContainsKey(param) || string.IsNullOrWhiteSpace(UserArgsRevitParameters[param]))
+            {
+                missingParams.Add($"Revit parameter: {param}");
+            }
+        }
+
+        // Check required dRofus parameters
+        var requiredDrofusParams = new[] { "DrofusModelName", "DrofusLengthDouble" };
+        foreach (var param in requiredDrofusParams)
+        {
+            if (!UserArgsDrofusParameters.ContainsKey(param) || string.IsNullOrWhiteSpace(UserArgsDrofusParameters[param]))
+            {
+                missingParams.Add($"dRofus parameter: {param}");
+            }
+        }
+
+        if (missingParams.Any())
+        {
+            return (false, $"Missing required parameters:\n{string.Join("\n", missingParams)}");
+        }
+
+        return (true, string.Empty);
+    }
 }

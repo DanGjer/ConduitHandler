@@ -8,6 +8,11 @@ public class ConduitHandlerCommand : IRevitExtension<AssistantArgs>
     {
         try
         {
+            // Validate required parameters
+            var (isValid, errorMessage) = AssistantArgs.ValidateRequiredParameters();
+            if (!isValid)
+                return Result.Text.Failed(errorMessage);
+
             // Validate inputs
             var document = context.UIApplication.ActiveUIDocument?.Document;
             if (document is null)

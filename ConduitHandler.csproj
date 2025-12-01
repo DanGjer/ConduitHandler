@@ -3,7 +3,7 @@
   <PropertyGroup>
     <ExtensionId>ConduitHandler</ExtensionId>
     <Authors>DBGJ</Authors>
-    <Version>0.0.6</Version>
+    <Version>0.0.7</Version>
     <Title>ConduitHandler</Title>
     <Description>Tool for managing conduit runs in Revit with dRofus</Description>
     <PackageTags>Revit;Assistant;Extension</PackageTags>
