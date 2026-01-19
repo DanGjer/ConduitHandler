@@ -1,0 +1,37 @@
+name: Build and Pack
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        configuration: ['Release 2025']
+
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v3
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Restore
+      run: dotnet restore /p:Configuration="${{ matrix.configuration }}"
+
+    - name: Build
+      run: dotnet build -c "${{ matrix.configuration }}" --no-restore
+
+    - name: Pack
+      run: dotnet pack -c "${{ matrix.configuration }}" --no-build -o ./artifacts
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: packages-${{ matrix.configuration }}
+        path: ./artifacts/*.nupkg
